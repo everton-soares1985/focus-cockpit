@@ -31,6 +31,14 @@ pub fn run() {
             sql: include_str!("../migrations/04_books.sql"),
             kind: tauri_plugin_sql::MigrationKind::Up,
         },
+        tauri_plugin_sql::Migration {
+            version: 5,
+            description: "add_daily_journal",
+            // Preserve the shipped SQL bytes, including the final blank line:
+            // SQLx checks the checksum before opening an existing database.
+            sql: include_str!("../migrations/05_daily_journal.sql"),
+            kind: tauri_plugin_sql::MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()
