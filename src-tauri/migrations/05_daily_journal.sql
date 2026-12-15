@@ -10,3 +10,4 @@ CREATE TABLE journal_entries (
 );
 
 CREATE UNIQUE INDEX idx_journal_entries_date ON journal_entries(entry_date);
+

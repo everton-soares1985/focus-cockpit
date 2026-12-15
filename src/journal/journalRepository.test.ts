@@ -1,6 +1,6 @@
 import type Database from '@tauri-apps/plugin-sql';
 import { describe, expect, test, vi } from 'vitest';
-import { getJournalEntry, listJournalEntryDates, saveJournalEntry } from './journalRepository';
+import { getJournalEntry, listJournalEntryDates, listJournalHistory, saveJournalEntry } from './journalRepository';
 
 describe('journalRepository', () => {
   test('salva por data com upsert e relê o registro', async () => {
@@ -47,5 +47,19 @@ describe('journalRepository', () => {
       '2026-11-18',
       '2026-11-20',
     ]);
+  });
+
+  test('consulta o mês ou todos os meses sem escrever no banco', async () => {
+    const execute = vi.fn();
+    const select = vi.fn().mockResolvedValue([]);
+    const db = { execute, select } as unknown as Database;
+
+    await listJournalHistory(db, { start: '2026-12-01', end: '2027-01-01' });
+    await listJournalHistory(db);
+
+    expect(select).toHaveBeenNthCalledWith(1, expect.stringContaining('entry_date >= $1 AND entry_date < $2'), ['2026-12-01', '2027-01-01']);
+    expect(select).toHaveBeenNthCalledWith(2, expect.stringContaining('ORDER BY entry_date DESC'), []);
+    expect(select.mock.calls[1][0]).not.toContain('entry_date >=');
+    expect(execute).not.toHaveBeenCalled();
   });
 });

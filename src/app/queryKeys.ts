@@ -9,6 +9,7 @@ export const queryKeys = {
   books: ['books'] as const,
   journalEntries: ['journal-entries'] as const,
   journalEntryDates: ['journal-entry-dates'] as const,
+  journalHistory: ['journal-history'] as const,
   credentials: ['credentials'] as const,
   savedTargets: ['saved-targets'] as const,
 };

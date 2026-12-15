@@ -17,6 +17,9 @@ interface JournalEntryDateRow {
   entry_date: string;
 }
 
+const hasJournalText = `length(trim(summary, char(9, 10, 13, 32))) > 0
+  OR length(trim(content_md, char(9, 10, 13, 32))) > 0`;
+
 function mapJournalEntry(row: JournalEntryRow): JournalEntry {
   return {
     id: row.id,
@@ -46,10 +49,25 @@ export async function listJournalEntryDates(db: Database): Promise<string[]> {
   const rows = await db.select<JournalEntryDateRow[]>(
     `SELECT entry_date
      FROM journal_entries
-     WHERE length(trim(summary)) > 0 OR length(trim(content_md)) > 0
+     WHERE ${hasJournalText}
      ORDER BY entry_date`,
   );
   return rows.map((row) => row.entry_date);
+}
+
+export async function listJournalHistory(
+  db: Database,
+  month?: { start: string; end: string },
+): Promise<JournalEntry[]> {
+  const rows = await db.select<JournalEntryRow[]>(
+    `SELECT id, entry_date, summary, content_md, created_at, updated_at
+     FROM journal_entries
+     WHERE (${hasJournalText})
+       ${month ? 'AND entry_date >= $1 AND entry_date < $2' : ''}
+     ORDER BY entry_date DESC`,
+    month ? [month.start, month.end] : [],
+  );
+  return rows.map(mapJournalEntry);
 }
 
 export async function saveJournalEntry(

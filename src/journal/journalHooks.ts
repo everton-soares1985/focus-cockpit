@@ -4,6 +4,7 @@ import { getDb } from '../database/db';
 import {
   getJournalEntry,
   listJournalEntryDates,
+  listJournalHistory,
   saveJournalEntry,
 } from './journalRepository';
 import type { JournalEntryDraftInput } from './journalSchema';
@@ -21,6 +22,13 @@ export function useJournalEntryDates() {
   });
 }
 
+export function useJournalHistory(month?: { start: string; end: string }) {
+  return useQuery({
+    queryKey: [...queryKeys.journalHistory, month ?? 'all'],
+    queryFn: async () => listJournalHistory(await getDb(), month),
+  });
+}
+
 export function useSaveJournalEntry() {
   const client = useQueryClient();
   return useMutation({
@@ -31,7 +39,10 @@ export function useSaveJournalEntry() {
         [...queryKeys.journalEntries, entry.entryDate],
         entry,
       );
-      await client.invalidateQueries({ queryKey: queryKeys.journalEntryDates });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: queryKeys.journalEntryDates }),
+        client.invalidateQueries({ queryKey: queryKeys.journalHistory }),
+      ]);
     },
   });
 }

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { DayPicker } from '@daypicker/react';
 import '@daypicker/react/style.css';
+import { startOfMonth } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import {
   Bold,
@@ -21,9 +22,12 @@ import { formatJournalHeading, fromJournalDate, toJournalDate } from './journalD
 import { useJournalEntry, useJournalEntryDates, useSaveJournalEntry } from './journalHooks';
 import type { JournalEntry, JournalEntryDraftInput } from './journalSchema';
 import { JournalMarkdownPreview } from './JournalMarkdownPreview';
+import { JournalHistory } from './JournalHistory';
 
 type EditorMode = 'edit' | 'preview';
+type JournalView = 'day' | 'history';
 type SaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
+type DayEditorHandle = { finishSaving: () => Promise<boolean> };
 
 const AUTOSAVE_DELAY_MS = 700;
 
@@ -37,9 +41,11 @@ function saveStatusLabel(status: SaveStatus): string {
 function JournalDayEditor({
   selectedDate,
   initialEntry,
+  ref,
 }: {
   selectedDate: Date;
   initialEntry: JournalEntry | null;
+  ref: Ref<DayEditorHandle>;
 }) {
   const selectedDateKey = toJournalDate(selectedDate);
   const [summary, setSummary] = useState(initialEntry?.summary ?? '');
@@ -50,6 +56,7 @@ function JournalDayEditor({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const saveTimerRef = useRef<number | null>(null);
   const pendingDraftRef = useRef<JournalEntryDraftInput | null>(null);
+  const saveInFlightRef = useRef<Promise<boolean> | null>(null);
   const saveRevisionRef = useRef(0);
   const mountedRef = useRef(true);
   const { mutateAsync: saveEntry } = useSaveJournalEntry();
@@ -69,42 +76,61 @@ function JournalDayEditor({
       }
       try {
         await saveEntry(draft);
-        if (mountedRef.current && saveRevisionRef.current === revision) {
-          setSaveStatus('saved');
+        if (saveRevisionRef.current === revision) {
           pendingDraftRef.current = null;
+          if (mountedRef.current) setSaveStatus('saved');
         }
+        return true;
       } catch (error: unknown) {
         if (mountedRef.current && saveRevisionRef.current === revision) {
           setSaveStatus('error');
           setSaveError(getErrorMessage(error, 'Não foi possível salvar a anotação deste dia.'));
         }
+        return false;
       }
     },
     [saveEntry],
   );
 
-  const scheduleSave = useCallback(
-    (draft: JournalEntryDraftInput) => {
-      if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
-      const revision = saveRevisionRef.current + 1;
-      saveRevisionRef.current = revision;
-      pendingDraftRef.current = draft;
-      setSaveStatus('pending');
-      setSaveError(null);
-      saveTimerRef.current = window.setTimeout(() => {
-        saveTimerRef.current = null;
-        void persistDraft(draft, revision);
-      }, AUTOSAVE_DELAY_MS);
-    },
-    [persistDraft],
-  );
+  const startSave = (draft: JournalEntryDraftInput, revision: number) => {
+    const operation = (saveInFlightRef.current ?? Promise.resolve())
+      .then(() => persistDraft(draft, revision));
+    saveInFlightRef.current = operation;
+    void operation.then(() => {
+      if (saveInFlightRef.current === operation) saveInFlightRef.current = null;
+    });
+    return operation;
+  };
 
-  const flushSave = useCallback(() => {
-    if (saveTimerRef.current === null || !pendingDraftRef.current) return;
+  const scheduleSave = (draft: JournalEntryDraftInput) => {
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    const revision = saveRevisionRef.current + 1;
+    saveRevisionRef.current = revision;
+    pendingDraftRef.current = draft;
+    setSaveStatus('pending');
+    setSaveError(null);
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      void startSave(draft, revision);
+    }, AUTOSAVE_DELAY_MS);
+  };
+
+  const flushSave = () => {
+    if (saveTimerRef.current === null || !pendingDraftRef.current) return saveInFlightRef.current;
     window.clearTimeout(saveTimerRef.current);
     saveTimerRef.current = null;
-    void persistDraft(pendingDraftRef.current, saveRevisionRef.current);
-  }, [persistDraft]);
+    return startSave(pendingDraftRef.current, saveRevisionRef.current);
+  };
+
+  useImperativeHandle(ref, () => ({
+    async finishSaving() {
+      while (pendingDraftRef.current) {
+        const operation = flushSave() ?? startSave(pendingDraftRef.current, saveRevisionRef.current);
+        if (!(await operation)) return false;
+      }
+      return true;
+    },
+  }));
 
   const updateSummary = (value: string) => {
     setSummary(value);
@@ -189,10 +215,32 @@ function JournalDayEditor({
 
 export default function JournalScreen() {
   const [selectedDate, setSelectedDate] = useState(() => new Date());
+  const [month, setMonth] = useState(() => startOfMonth(selectedDate));
+  const [view, setView] = useState<JournalView>('day');
+  const editorRef = useRef<DayEditorHandle>(null);
+  const navigatingRef = useRef(false);
   const selectedDateKey = toJournalDate(selectedDate);
   const entryQuery = useJournalEntry(selectedDateKey);
   const datesQuery = useJournalEntryDates();
   const datesWithEntries = useMemo(() => (datesQuery.data ?? []).map(fromJournalDate), [datesQuery.data]);
+
+  const navigateTo = async (nextView: JournalView, date?: Date) => {
+    if (navigatingRef.current) return;
+    const leavingEditor = view === 'day' && (nextView !== view || (date && toJournalDate(date) !== selectedDateKey));
+    if (leavingEditor && editorRef.current) {
+      navigatingRef.current = true;
+      try {
+        if (!(await editorRef.current.finishSaving())) return;
+      } finally {
+        navigatingRef.current = false;
+      }
+    }
+    if (date) {
+      setSelectedDate(date);
+      setMonth(startOfMonth(date));
+    }
+    setView(nextView);
+  };
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-5 p-6 pb-8">
@@ -211,10 +259,10 @@ export default function JournalScreen() {
               <h2 className="font-semibold">Calendário</h2>
               <p className="text-xs text-text-muted">Ponto azul = dia com anotação</p>
             </div>
-            <Button size="sm" variant="secondary" onClick={() => setSelectedDate(new Date())}>Hoje</Button>
+            <Button size="sm" variant="secondary" onClick={() => void navigateTo('day', new Date())}>Hoje</Button>
           </div>
 
-          <DayPicker animate className="journal-calendar mx-auto" locale={ptBR} mode="single" selected={selectedDate} onSelect={(date) => { if (date) setSelectedDate(date); }} modifiers={{ hasEntry: datesWithEntries }} modifiersClassNames={{ hasEntry: 'journal-calendar-has-entry' }} showOutsideDays />
+          <DayPicker animate className="journal-calendar mx-auto" locale={ptBR} mode="single" required selected={selectedDate} month={month} onMonthChange={setMonth} onSelect={(date) => void navigateTo('day', date)} modifiers={{ hasEntry: datesWithEntries }} modifiersClassNames={{ hasEntry: 'journal-calendar-has-entry' }} showOutsideDays />
 
           {datesQuery.isError ? (
             <FeedbackMessage className="mt-3" message={getErrorMessage(datesQuery.error, 'Não foi possível marcar os dias com anotações.')} />
@@ -222,12 +270,18 @@ export default function JournalScreen() {
         </aside>
 
         <section className="min-w-0 rounded-xl border border-border bg-surface">
-          {entryQuery.isLoading ? (
+          <div className="flex gap-2 border-b border-border px-5 py-3" role="group" aria-label="Modo do Diário">
+            <Button size="sm" variant={view === 'day' ? 'primary' : 'ghost'} aria-pressed={view === 'day'} onClick={() => void navigateTo('day')}>Dia</Button>
+            <Button size="sm" variant={view === 'history' ? 'primary' : 'ghost'} aria-pressed={view === 'history'} onClick={() => void navigateTo('history')}>Histórico</Button>
+          </div>
+          {view === 'history' ? (
+            <JournalHistory month={month} onOpenDay={(date) => void navigateTo('day', date)} />
+          ) : entryQuery.isLoading ? (
             <div className="flex min-h-96 items-center justify-center text-sm text-text-muted">Abrindo a página do dia...</div>
           ) : entryQuery.isError ? (
             <div className="p-5"><FeedbackMessage message={getErrorMessage(entryQuery.error, 'Não foi possível abrir a anotação deste dia.')} /></div>
           ) : (
-            <JournalDayEditor key={selectedDateKey} selectedDate={selectedDate} initialEntry={entryQuery.data ?? null} />
+            <JournalDayEditor key={selectedDateKey} ref={editorRef} selectedDate={selectedDate} initialEntry={entryQuery.data ?? null} />
           )}
         </section>
       </div>
