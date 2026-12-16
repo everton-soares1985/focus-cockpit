@@ -39,6 +39,12 @@ pub fn run() {
             sql: include_str!("../migrations/05_daily_journal.sql"),
             kind: tauri_plugin_sql::MigrationKind::Up,
         },
+        tauri_plugin_sql::Migration {
+            version: 6,
+            description: "add_focus_opportunities",
+            sql: include_str!("../migrations/06_opportunities.sql"),
+            kind: tauri_plugin_sql::MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

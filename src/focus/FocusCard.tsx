@@ -1,7 +1,5 @@
 import { useState } from 'react';
 import {
-  ArrowRight,
-  CheckCircle2,
   FolderOpen,
   Settings2,
 } from 'lucide-react';
@@ -73,15 +71,15 @@ export function FocusCard({
   return (
     <>
       <section
-        className={`flex min-h-80 flex-col rounded-xl border bg-surface p-5 shadow-sm ${
+        className={`flex flex-col rounded-xl border bg-surface p-5 shadow-sm ${
           isLaneA ? 'border-lane-a/65' : 'border-lane-b/65'
         }`}
       >
-        <div className="mb-5 flex items-start justify-between gap-4">
+        <div className="mb-3 flex items-start justify-between gap-4">
           <div>
             <Badge
               variant={isLaneA ? 'lane-a' : 'lane-b'}
-              className="mb-4 text-[10px] uppercase tracking-widest"
+              className="mb-2 text-[10px] uppercase tracking-widest"
             >
               Lane {lane}
             </Badge>
@@ -105,41 +103,12 @@ export function FocusCard({
         {isLoading ? (
           <div className="flex-1 animate-pulse space-y-4">
             <div className="h-12 rounded-lg bg-surface-raised" />
-            <div className="h-12 rounded-lg bg-surface-raised" />
           </div>
         ) : project ? (
           <div className="flex flex-1 flex-col">
-            <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-semibold text-text">{project.name}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="min-w-0 wrap-anywhere text-lg leading-snug font-semibold text-text">{project.name}</span>
               {project.area && <Badge variant="neutral">{project.area}</Badge>}
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <p className={`mb-1.5 text-[11px] font-semibold uppercase tracking-wider ${isLaneA ? 'text-lane-a' : 'text-lane-b'}`}>
-                  Próxima ação
-                </p>
-                <div className="flex min-h-14 items-center gap-3 rounded-lg border border-border-strong bg-surface-soft px-4 py-3">
-                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${isLaneA ? 'bg-lane-a text-bg' : 'bg-lane-b text-bg'}`}>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  <p className="text-sm font-medium leading-5 text-text">
-                    {project.nextAction || 'Ainda não definida'}
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-                  Último avanço
-                </p>
-                <div className="flex min-h-12 items-center gap-3 rounded-lg border border-border bg-surface-raised px-4 py-3">
-                  <CheckCircle2 className={`h-4 w-4 shrink-0 ${isLaneA ? 'text-lane-a' : 'text-lane-b'}`} aria-hidden="true" />
-                  <p className="text-sm leading-5 text-text-muted">
-                    {project.lastProgress || 'Ainda não registrado'}
-                  </p>
-                </div>
-              </div>
             </div>
 
             {project.folderPath && (

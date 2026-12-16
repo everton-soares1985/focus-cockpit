@@ -5,8 +5,17 @@ const DOMAIN_RULES_MIGRATION: &str = include_str!("../../migrations/02_domain_ru
 const WRITE_SAFETY_MIGRATION: &str = include_str!("../../migrations/03_write_safety.sql");
 const BOOKS_MIGRATION: &str = include_str!("../../migrations/04_books.sql");
 const JOURNAL_MIGRATION: &str = include_str!("../../migrations/05_daily_journal.sql");
+const OPPORTUNITIES_MIGRATION: &str = include_str!("../../migrations/06_opportunities.sql");
 
 fn migrated_database() -> Connection {
+    let connection = database_with_journal();
+    connection
+        .execute_batch(OPPORTUNITIES_MIGRATION)
+        .expect("apply opportunities migration");
+    connection
+}
+
+fn database_with_journal() -> Connection {
     let connection = Connection::open_in_memory().expect("open in-memory sqlite");
     connection
         .execute_batch(INITIAL_MIGRATION)
@@ -47,7 +56,7 @@ fn migrations_create_expected_schema_and_empty_focus_slots() {
                AND name IN (
                  'projects', 'focus_slots', 'weekly_priorities', 'plan_items',
                  'plan_notes', 'courses', 'credentials', 'shortcuts', 'books',
-                 'journal_entries'
+                 'journal_entries', 'opportunities'
                )",
             [],
             |row| row.get(0),
@@ -57,8 +66,37 @@ fn migrations_create_expected_schema_and_empty_focus_slots() {
         .query_row("SELECT COUNT(*) FROM focus_slots", [], |row| row.get(0))
         .expect("count focus slots");
 
-    assert_eq!(table_count, 10);
+    assert_eq!(table_count, 11);
     assert_eq!(slot_count, 2);
+}
+
+#[test]
+fn opportunities_migration_preserves_existing_journal_and_starts_empty() {
+    let connection = database_with_journal();
+    connection
+        .execute(
+            "INSERT INTO journal_entries (id, entry_date, summary, content_md, created_at, updated_at)
+             VALUES ('sample', '2026-12-15', 'Resumo', '## Texto original', 'old', 'old')",
+            [],
+        )
+        .expect("insert existing journal entry");
+
+    connection
+        .execute_batch(OPPORTUNITIES_MIGRATION)
+        .expect("apply opportunities migration");
+
+    let content: String = connection
+        .query_row(
+            "SELECT content_md FROM journal_entries WHERE id = 'sample'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let count: i64 = connection
+        .query_row("SELECT COUNT(*) FROM opportunities", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(content, "## Texto original");
+    assert_eq!(count, 0);
 }
 
 #[test]
