@@ -1,6 +1,7 @@
 import { FocusCard } from './FocusCard';
 import { WeeklyPriorityBlock } from './WeeklyPriorityBlock';
 import { FavoriteShortcutsBlock } from './FavoriteShortcutsBlock';
+import { OpportunitiesBlock } from './OpportunitiesBlock';
 
 export default function FocusScreen() {
   return (
@@ -10,14 +11,16 @@ export default function FocusScreen() {
         <p className="mt-1 text-xs text-text-muted">O que importa agora e o que continua evoluindo em paralelo.</p>
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-[3fr_2fr]">
-        <FocusCard lane="A" mode="now" />
-        <FocusCard lane="B" mode="parallel" />
-      </div>
-
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[3fr_2fr]">
-        <WeeklyPriorityBlock />
-        <FavoriteShortcutsBlock />
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="grid min-w-0 gap-5">
+          <FocusCard lane="A" mode="now" />
+          <OpportunitiesBlock />
+        </div>
+        <div className="grid min-w-0 gap-5">
+          <FocusCard lane="B" mode="parallel" />
+          <WeeklyPriorityBlock />
+          <FavoriteShortcutsBlock />
+        </div>
       </div>
     </div>
   );

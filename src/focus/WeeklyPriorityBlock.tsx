@@ -269,7 +269,7 @@ function PriorityItem({
         />
       </div>
       <div className="flex-1 min-w-0">
-        <p className={`text-sm font-medium ${p.done ? 'text-text-muted line-through' : 'text-text'} line-clamp-2`}>
+        <p className={`wrap-anywhere text-base font-medium leading-snug ${p.done ? 'text-text-muted line-through' : 'text-text'}`}>
           {p.title}
         </p>
         {p.projectName && (
